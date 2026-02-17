@@ -1,0 +1,20 @@
+# Voice Dictation Tool Requirements
+# Install with: venv\Scripts\pip.exe install -r requirements.txt
+
+# Speech-to-Text (using openai-whisper)
+openai-whisper
+
+# Global hotkeys and input
+keyboard>=0.13.5
+pyautogui>=0.9.54
+
+# Clipboard
+pyperclip>=1.8.2
+
+# Audio processing
+pyaudio>=0.2.11
+numpy>=1.21.0
+soundfile>=0.13.1
+
+# PyTorch
+torch>=2.0.0
