@@ -92,7 +92,7 @@ handling and `%APPDATA%` resolution that differ there.
 .\venv\Scripts\python.exe -m pytest -q
 ```
 
-**Expected:** `255 passed`.
+**Expected:** `256 passed`.
 
 Any failure here is a real bug worth reporting before you touch the GUI, because
 it means tested logic behaves differently on Windows than it does in CI.
@@ -256,6 +256,6 @@ Also send, even if nothing fails:
 
 - The two latency numbers from 4.1 and 4.2.
 - The per-application results from the insertion-targets table.
-- Whether Part 2 gave a clean `255 passed`.
+- Whether Part 2 gave a clean `256 passed`.
 
 Paste it all back into the session and I will fix from there.

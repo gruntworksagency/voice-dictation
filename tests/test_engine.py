@@ -150,7 +150,8 @@ def test_microphone_failure_reports_error_and_recovers(harness):
     h.wait_for(lambda evs: sum(isinstance(e, Failed) for e in evs) == 2)
 
 
-def test_transcription_failure_reports_error_and_recovers(harness):
+def test_transcription_failure_reports_error_and_recovers(harness, caplog):
+    caplog.set_level("ERROR", logger="voicedictation.engine")
     h = harness(transcriber=FakeTranscriber(error=RuntimeError("model exploded")))
     h.engine.toggle()
     h.wait_for_state(SessionState.RECORDING)
@@ -158,6 +159,7 @@ def test_transcription_failure_reports_error_and_recovers(harness):
 
     failure = h.wait_for_type(Failed)
     assert "transcription failed" in failure.message
+    assert "session failed: transcription failed: model exploded" in caplog.text
     h.wait_for_state(SessionState.IDLE)
     assert h.output.delivered == []
 

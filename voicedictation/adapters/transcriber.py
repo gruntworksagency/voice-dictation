@@ -27,7 +27,7 @@ class WhisperTranscriber:
             self._model = whisper.load_model(self._model_name)
         return self._model
 
-    def transcribe(self, pcm: bytes) -> str:
+    def transcribe(self, pcm: bytes, prompt: str | None = None) -> str:
         import numpy as np
 
         if not pcm:
@@ -36,5 +36,9 @@ class WhisperTranscriber:
         samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
         if samples.size == 0:
             return ""
-        result = model.transcribe(samples, language=self._language)
+        options = {"language": self._language}
+        if prompt:
+            # openai-whisper names its vocabulary/context hint `initial_prompt`.
+            options["initial_prompt"] = prompt
+        result = model.transcribe(samples, **options)
         return str(result.get("text", "")).strip()

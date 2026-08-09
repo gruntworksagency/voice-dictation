@@ -336,6 +336,10 @@ class SessionEngine:
             return b""
 
     def _fail(self, message: str, *, text: str | None = None) -> None:
+        # Failures are also surfaced through the UI, but the durable log is
+        # essential for diagnosing Windows-only adapter and device failures.
+        # Never log `text`: it may contain the user's dictated content.
+        log.error("session failed: %s", message)
         self._apply(Trigger.FAIL)
         self._emit(Failed(message, self._machine.session_id, text))
 

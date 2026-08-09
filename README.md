@@ -7,7 +7,7 @@ on your machine.
 > ## ⚠️ Verification status
 >
 > The session engine, insertion logic, vocabulary system, settings, shortcuts,
-> and autostart logic are covered by 255 automated tests that run on any OS.
+> and autostart logic are covered by 256 automated tests that run on any OS.
 >
 > **The Windows-specific parts have never been run on Windows.** That means the
 > focus/clipboard/injection adapters, the tray icon, the overlay window, the
@@ -196,7 +196,7 @@ talks to the UI through queues. So:
 
 ## What is and isn't verified
 
-Verified by the automated suite (`python -m pytest`, 255 tests, no microphone,
+Verified by the automated suite (`python -m pytest`, 256 tests, no microphone,
 model, or Windows required):
 
 - The state machine: all valid transitions and all invalid ones.
