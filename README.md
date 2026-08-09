@@ -13,7 +13,8 @@ on your machine.
 > focus/clipboard/injection adapters, the tray icon, the overlay window, the
 > settings and dictionary windows, the PyInstaller build, and the installer are
 > all unverified. The first person to run this on Windows is testing it for the
-> first time. See "What is and isn't verified" below.
+> first time. See "What is and isn't verified" below, and follow
+> [TESTING-WINDOWS.md](TESTING-WINDOWS.md) to validate it.
 
 ## Features
 
