@@ -13,41 +13,52 @@ Record what you see as you go. Part 9 says what to send back.
 
 ## Part 0 — Get the code onto Windows
 
-Your Windows checkout is `C:\Users\matth\DEV\voice-dictation`. It currently
-holds the **old prototype** and has **uncommitted local edits** to
-`dictation.py` and `run.bat`. Step 1 preserves them — do not skip it.
+Your Windows checkout is `C:\Users\matth\DEV\voice-dictation`. Before switching
+branches, inspect it for local work and preserve anything uncommitted. Do not
+assume the checkout is clean.
 
 Open **PowerShell** (not WSL):
 
 ```powershell
 cd C:\Users\matth\DEV\voice-dictation
 
-# 1. Preserve your existing uncommitted edits on their own branch.
-git checkout -b prototype-local-edits
+# 1. Inspect the current branch, local edits, and configured remote.
+git status --short --branch
+git remote -v
+```
+
+If `git status` lists local edits, preserve them before continuing:
+
+```powershell
+git switch -c prototype-local-edits
 git add -A
 git commit -m "Local prototype edits before TASK-315"
+```
 
-# 2. Fetch the new work directly from the WSL checkout (no GitHub, no push).
-git fetch \\wsl.localhost\Debian\home\stacks\wsl\voice-dictation `
-    task/TASK-315-slice1-session-engine:task/TASK-315
+If that branch name already exists, rerun `git switch -c` with another unused
+name, such as `prototype-local-edits-2`. Do not switch branches while the edits
+are still uncommitted. If the checkout is clean, skip the preservation commit.
 
-# 3. Switch to it.
-git checkout task/TASK-315
+Fetch the published TASK-315 branch from GitHub and switch to it:
+
+```powershell
+git fetch origin
+git switch --track origin/task/TASK-315-slice1-session-engine
 ```
 
 Confirm you have the new layout:
 
 ```powershell
 dir voicedictation      # should list session.py, engine.py, insertion.py, ...
-git log --oneline -3    # should show the three TASK-315 commits
+git log --oneline origin/master..HEAD  # should list the published TASK-315 work
 ```
 
-If `git fetch` cannot read the UNC path, use this fallback instead:
+If the local TASK-315 branch already exists, update it without rewriting local
+work:
 
 ```powershell
-robocopy \\wsl.localhost\Debian\home\stacks\wsl\voice-dictation `
-    C:\Users\matth\DEV\voice-dictation-315 /E /XD .git venv __pycache__ .pytest_cache
-cd C:\Users\matth\DEV\voice-dictation-315
+git switch task/TASK-315-slice1-session-engine
+git pull --ff-only
 ```
 
 ## Part 1 — Dependencies
@@ -97,9 +108,9 @@ python dictation.py
 If pystray failed to load you get a plain status window instead of a tray icon.
 That is the designed fallback, but note it — it means the tray path is untested.
 
-**Most likely failure:** the first launch loads the Whisper model, which
-downloads it if absent. That can take minutes with no visible progress. Watch
-`dictation.log`.
+The Whisper model loads lazily on the first transcription, not at application
+startup. If the selected model is absent, that first dictation downloads it and
+can take minutes with little visible progress. Watch `dictation.log`.
 
 ## Part 4 — The dictation matrix
 
