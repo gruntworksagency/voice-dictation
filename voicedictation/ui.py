@@ -1,105 +1,80 @@
-"""Tkinter status window.
+"""Fallback status window, used when the tray dependencies are missing.
 
-Unchanged in purpose from the prototype: Slice 3 of TASK-315 replaces this with
-a tray app and overlay. It is kept here so the end-to-end dictation path still
-works today, but it is now a pure event consumer -- it never touches audio, the
-model, or the session state.
+The tray icon plus overlay is the primary experience (Slice 3). This window
+exists so the app still starts and is usable without pystray/Pillow, rather than
+refusing to run. Like the overlay, it is a pure event consumer: it owns no
+session state and makes no display decisions of its own.
+
+NOT executed on Windows during development (TASK-315).
 """
 
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 
-from .events import Delivered, Failed, Rejected, StateChanged, Transcript
+from .presentation import build_overlay
 from .session import SessionState
 
-_APPEARANCE: dict[SessionState, tuple[str, str]] = {
-    SessionState.IDLE: ("Ready", "green"),
-    SessionState.RECORDING: ("Recording...", "red"),
-    SessionState.TRANSCRIBING: ("Transcribing...", "orange"),
-    SessionState.INSERTING: ("Inserting...", "orange"),
-    SessionState.COMPLETE: ("Done", "green"),
-    SessionState.CANCELLED: ("Cancelled", "gray"),
-    SessionState.ERROR: ("Error", "red"),
-}
+log = logging.getLogger(__name__)
 
 
 class StatusWindow:
-    def __init__(self, engine, poll_ms: int = 50) -> None:
-        self._engine = engine
-        self._poll_ms = poll_ms
-        self.running = True
-        self.last_text = ""
+    """Attaches to the application's existing root; the caller pumps it."""
 
-        self.root = tk.Tk()
-        self.root.title("Voice Dictation")
-        self.root.geometry("400x220")
-        self.root.attributes("-topmost", True)
-        self.root.protocol("WM_DELETE_WINDOW", self.close)
+    def __init__(self, root: tk.Misc, settings, actions: dict) -> None:
+        self._settings = settings
+        self._state = SessionState.IDLE
+        self._detail = ""
+
+        self.window = tk.Toplevel(root)
+        self.window.title("Voice Dictation")
+        self.window.geometry("420x260")
+        self.window.attributes("-topmost", True)
+        self.window.protocol("WM_DELETE_WINDOW", actions["quit"])
 
         self.status_label = tk.Label(
-            self.root, text="Status: Loading...", font=("Arial", 12, "bold"), fg="orange"
+            self.window, text="Status: Ready", font=("Segoe UI", 12, "bold")
         )
         self.status_label.pack(pady=10)
 
-        tk.Label(self.root, text="Last transcription:").pack()
-        self.text_box = tk.Text(self.root, height=5, wrap="word")
+        tk.Label(self.window, text="Last transcription:").pack()
+        self.text_box = tk.Text(self.window, height=6, wrap="word")
         self.text_box.pack(fill="both", expand=True, padx=10)
 
-        buttons = tk.Frame(self.root)
-        buttons.pack(pady=10)
-        tk.Button(buttons, text="Copy to Clipboard", command=self.copy_text).pack(
-            side="left", padx=4
-        )
-        tk.Button(buttons, text="Cancel", command=self._engine.cancel).pack(
-            side="left", padx=4
-        )
+        buttons = tk.Frame(self.window)
+        buttons.pack(pady=8)
+        for text, key in (
+            ("Start / stop", "toggle"),
+            ("Cancel", "cancel"),
+            ("Copy last", "copy_last"),
+            ("Reinsert", "reinsert_last"),
+        ):
+            tk.Button(buttons, text=text, command=actions[key]).pack(side="left", padx=3)
 
-    # -- event handling (UI thread) -------------------------------------------
+    def set_state(self, state: SessionState, detail: str = "") -> None:
+        self._state = state
+        self._detail = detail
+        self.refresh()
 
-    def _set_status(self, text: str, color: str) -> None:
-        self.status_label.config(text=f"Status: {text}", fg=color)
+    def set_level(self, level: float) -> None:
+        """Accepted for interface parity with the overlay; this window has no meter."""
 
-    def _handle(self, event) -> None:
-        if isinstance(event, StateChanged):
-            label, color = _APPEARANCE.get(event.state, (event.state.value, "black"))
-            self._set_status(label, color)
-        elif isinstance(event, Transcript):
-            self.last_text = event.text
-            self.text_box.delete("1.0", "end")
-            self.text_box.insert("1.0", event.text)
-        elif isinstance(event, Failed):
-            self._set_status(event.message[:60], "red")
-        elif isinstance(event, Rejected):
-            self._set_status(event.reason[:60], "orange")
-        elif isinstance(event, Delivered):
-            pass  # StateChanged(COMPLETE) already covers this
+    def set_transcript(self, text: str) -> None:
+        self.text_box.delete("1.0", "end")
+        self.text_box.insert("1.0", text)
 
-    def pump(self) -> None:
-        """Drain engine events and reschedule. Never blocks."""
-        if not self.running:
-            return
-        for event in self._engine.drain_events():
-            self._handle(event)
-        self.root.after(self._poll_ms, self.pump)
+    def refresh(self) -> None:
+        model = build_overlay(self._state, detail=self._detail)
+        label = model.label + (f" - {self._detail}" if self._detail else "")
+        self.status_label.config(text=f"Status: {label}", fg=model.color)
 
-    def copy_text(self) -> None:
-        text = self._engine.last_transcript or self.last_text
-        if not text:
-            return
-        import pyperclip
+    # Interface parity with Overlay, so app.py needs no special cases.
+    def show(self) -> None:
+        self.window.deiconify()
 
-        pyperclip.copy(text)
-        self._set_status("Copied", "green")
+    def hide(self) -> None:
+        """The fallback window is the only surface here, so it never hides."""
 
-    def run(self) -> None:
-        self._set_status("Ready", "green")
-        self.root.after(self._poll_ms, self.pump)
-        self.root.mainloop()
-
-    def close(self) -> None:
-        self.running = False
-        try:
-            self.root.destroy()
-        except Exception:
-            pass
+    def maybe_hide(self) -> None:
+        pass

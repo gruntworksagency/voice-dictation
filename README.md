@@ -174,6 +174,7 @@ voice-dictation/
 │   ├── presentation.py             # What the overlay shows (no toolkit)
 │   ├── firstrun.py                 # Readiness checks
 │   ├── overlay.py, tray.py         # Windows shell widgets
+│   ├── ui.py                       # Fallback window when the tray is unavailable
 │   ├── manager.py                  # Settings and dictionary windows
 │   ├── app.py                      # Wiring
 │   └── adapters/                   # The only pyaudio/whisper/keyboard/win32 imports
@@ -215,7 +216,8 @@ model, or Windows required):
 - `adapters/windows.py`: focus capture, clipboard, paste, typing, undo.
 - `adapters/audio.py` and `adapters/transcriber.py` against a real microphone
   and a real Whisper model.
-- `overlay.py`, `tray.py`, `manager.py`: every widget, and light/dark appearance.
+- `overlay.py`, `tray.py`, `manager.py`, `ui.py`: every widget, and light/dark
+  appearance.
 - `autostart.py`'s real registry backend.
 - `packaging/`: the build, the installer, install/upgrade/uninstall.
 - End-to-end dictation into real applications, and therefore all latency,

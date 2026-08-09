@@ -69,13 +69,9 @@ class Application:
         self.root = tk.Tk()
         self.root.withdraw()  # tray-first: no main window
 
-        from .overlay import Overlay
-
-        self.overlay = Overlay(self.root, self.settings, on_move=self._remember_position)
-        self.overlay.hide()
-
         self._register_shortcuts()
         self._start_tray()
+        self._build_surface()
         self.autostart.apply(self.settings.launch_at_login)
 
         self.root.after(UI_TICK_MS, self._tick)
@@ -145,26 +141,42 @@ class Application:
 
     # -- tray ------------------------------------------------------------------
 
+    def _actions(self) -> dict:
+        return {
+            "toggle": lambda *_: self.engine.toggle(),
+            "cancel": lambda *_: self.engine.cancel(),
+            "copy_last": lambda *_: self._call(self.copy_last),
+            "reinsert_last": lambda *_: self._call(self.reinsert_last),
+            "undo_last": lambda *_: self._call(self.delivery.undo_last),
+            "open_vocabulary": lambda *_: self._call(self.open_vocabulary),
+            "open_settings": lambda *_: self._call(self.open_settings),
+            "quit": lambda *_: self._call(self.quit),
+        }
+
     def _start_tray(self) -> None:
         from . import tray as tray_module
 
         if not tray_module.available():
-            log.warning("pystray/Pillow are not installed; falling back to a window")
-            self.root.deiconify()
+            log.warning("pystray/Pillow are not installed; using the status window")
             return
-        self.tray = tray_module.TrayIcon(
-            {
-                "toggle": lambda *_: self.engine.toggle(),
-                "cancel": lambda *_: self.engine.cancel(),
-                "copy_last": lambda *_: self._call(self.copy_last),
-                "reinsert_last": lambda *_: self._call(self.reinsert_last),
-                "undo_last": lambda *_: self._call(self.delivery.undo_last),
-                "open_vocabulary": lambda *_: self._call(self.open_vocabulary),
-                "open_settings": lambda *_: self._call(self.open_settings),
-                "quit": lambda *_: self._call(self.quit),
-            }
-        )
+        self.tray = tray_module.TrayIcon(self._actions())
         self.tray.run_detached()
+
+    def _build_surface(self) -> None:
+        """The overlay is the primary surface; without a tray icon the user
+        needs a real window, because otherwise there would be no way to reach
+        settings or quit."""
+        if self.tray is not None:
+            from .overlay import Overlay
+
+            self.overlay = Overlay(
+                self.root, self.settings, on_move=self._remember_position
+            )
+            self.overlay.hide()
+        else:
+            from .ui import StatusWindow
+
+            self.overlay = StatusWindow(self.root, self.settings, self._actions())
 
     def _call(self, fn) -> None:
         """Marshal a tray/hotkey-thread callback onto the UI thread."""
@@ -263,6 +275,9 @@ class Application:
         elif isinstance(event, Transcript):
             if not self.settings.keep_last_transcript:
                 self.delivery.last = None
+            setter = getattr(self.overlay, "set_transcript", None)
+            if setter is not None:
+                setter(event.text)
         elif isinstance(event, Delivered):
             if self.overlay is not None:
                 self.overlay.set_state(SessionState.COMPLETE)
