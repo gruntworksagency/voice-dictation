@@ -65,15 +65,23 @@ git pull --ff-only
 
 Your existing `venv` already has torch, whisper, pyaudio, keyboard, and
 pyperclip. **Reuse it** — a fresh install re-downloads roughly 2.5 GB of torch.
+Invoke its Python executable directly so this works even when PowerShell blocks
+`Activate.ps1`; changing the machine's execution policy is unnecessary.
 
 ```powershell
-.\venv\Scripts\activate
-
 # Only the genuinely new packages:
-pip install pystray Pillow pywin32 pytest
+.\venv\Scripts\python.exe -m pip install pystray Pillow pywin32 pytest
 ```
 
-**Check:** `pip list | findstr /I "pystray pywin32 pillow pytest"` lists all four.
+**Check:**
+
+```powershell
+.\venv\Scripts\python.exe -m pip list | findstr /I "pystray pywin32 pillow pytest"
+```
+
+This must list all four packages. If you already ran bare `pip install` after
+activation failed, repeat the command above; the bare command may have installed
+into the system Python instead of this virtual environment.
 
 ## Part 2 — The automated suite, on Windows
 
@@ -81,7 +89,7 @@ The suite passes on Linux. It has never run on Windows, and it exercises path
 handling and `%APPDATA%` resolution that differ there.
 
 ```powershell
-python -m pytest -q
+.\venv\Scripts\python.exe -m pytest -q
 ```
 
 **Expected:** `255 passed`.
@@ -92,7 +100,7 @@ it means tested logic behaves differently on Windows than it does in CI.
 ## Part 3 — First launch
 
 ```powershell
-python dictation.py
+.\venv\Scripts\python.exe dictation.py
 ```
 
 **Check each of these:**
@@ -199,7 +207,7 @@ full is a bug.
 ## Part 7 — Packaging
 
 ```powershell
-packaging\build.bat
+cmd /c "call venv\Scripts\activate.bat && packaging\build.bat"
 ```
 
 **Expected:** `dist\VoiceDictation\VoiceDictation.exe`.
