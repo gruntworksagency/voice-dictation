@@ -4,11 +4,14 @@ A lightweight, local CLI tool that captures audio via a global hotkey, transcrib
 
 ## Features
 
-- **Low Latency**: <1s from recording stop to text insertion
-- **100% Local**: No API calls, all processing done on your machine
+- **100% Local**: No API calls, no telemetry, no account. All processing happens on your machine.
 - **Global Hotkey**: Ctrl+Win to start/stop recording from anywhere
-- **Auto-Type**: Automatically types transcribed text at cursor location
-- **Clipboard**: Saves transcription to clipboard for manual pasting
+- **Auto-Type**: Types the transcribed text at your cursor location
+- **Clipboard**: Copies the transcription before typing, so it is recoverable if insertion fails
+- **Non-blocking**: Recording, transcription, and insertion run off the UI thread; the window stays responsive and dictation can be cancelled mid-session
+
+Latency depends on your machine, the selected model, and utterance length. No
+latency figure is published here because none has been measured on this build.
 
 ## Requirements
 
@@ -67,20 +70,24 @@ python dictation.py
 1. Press **Ctrl+Win** to start recording
 2. Speak clearly
 3. Press **Ctrl+Win** again to stop
-4. Text is automatically typed at your cursor location and copied to clipboard
+4. Text is copied to the clipboard and then typed at your cursor location
+
+Press **Cancel** in the window to abandon a session while it is recording or
+transcribing; nothing is inserted. If insertion fails, the transcript is kept and
+shown in the window so you can paste it manually.
 
 ## Model Options
 
-The default configuration uses `tiny.en` for maximum speed. You can change the model in `dictation.py`:
+The default model is `tiny.en` (fastest, lowest accuracy). `base.en` and
+`small.en` trade speed for accuracy.
 
-- `tiny.en` - Fastest, lowest accuracy (~0.5s latency)
-- `base.en` - Good balance (~1s latency)
-- `small.en` - Better accuracy, slower (~2s latency)
+The model name is set in `voicedictation/app.py`, in `build_engine()`:
 
-Edit line 23 in `dictation.py`:
 ```python
-model="tiny.en",  # Change to "base.en" or "small.en"
+engine, audio = build_engine(model="base.en")
 ```
+
+A settings UI for model selection is planned; today this is a source edit.
 
 ## GPU Acceleration
 
@@ -123,11 +130,50 @@ Press **Ctrl+C** in the terminal window to exit.
 ## File Structure
 
 ```
-C:\Users\matth\DEV\voice-dictation\
-├── dictation.py          # Main script
-├── requirements.txt      # Python dependencies
-├── setup.bat            # Windows setup script
-└── README.md            # This file
+voice-dictation/
+├── dictation.py                    # Entry-point shim
+├── voicedictation/
+│   ├── session.py                  # The only owner of session state transitions
+│   ├── events.py                   # Commands in, events out (thread-boundary values)
+│   ├── ports.py                    # Audio / transcription / output interfaces
+│   ├── engine.py                   # Worker thread driving a session through the ports
+│   ├── ui.py                       # Tkinter status window (event consumer only)
+│   ├── app.py                      # Wiring and entry point
+│   └── adapters/                   # The only modules importing pyaudio/whisper/keyboard
+│       ├── audio.py
+│       ├── transcriber.py
+│       └── output.py
+├── tests/                          # Runs on any OS, with fake adapters
+├── requirements.txt
+├── setup.bat
+└── README.md
+```
+
+## Architecture
+
+Audio capture, transcription, text delivery, and presentation sit behind explicit
+interfaces (`voicedictation/ports.py`). A single worker thread owns the state
+machine, the microphone, and the model, and communicates with the UI through
+queues. Consequences:
+
+- The UI thread never blocks on audio shutdown or model inference.
+- Two transcriptions can never overlap, because one worker consumes one command queue.
+- A hotkey press is never silently dropped: it is either acted on, or answered
+  with a visible "rejected" message.
+- Every session ends in a deterministic state (`complete`, `cancelled`, or
+  `error`) and then settles back to `idle`, releasing the microphone exactly once.
+
+`session.py` is the sole owner of state transitions; any transition not in its
+table is rejected rather than silently allowed.
+
+## Running the Tests
+
+The tests use fake audio, transcription, and output adapters, so they need no
+microphone, no Whisper model, and no Windows:
+
+```cmd
+pip install pytest
+python -m pytest
 ```
 
 ## License

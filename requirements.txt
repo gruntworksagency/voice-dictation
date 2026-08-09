@@ -18,3 +18,6 @@ soundfile>=0.13.1
 
 # PyTorch
 torch>=2.0.0
+
+# Testing (development only; not needed to run the app)
+pytest>=7.0
