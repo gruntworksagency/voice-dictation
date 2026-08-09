@@ -19,5 +19,15 @@ soundfile>=0.13.1
 # PyTorch
 torch>=2.0.0
 
+# Windows product shell (optional: tray icon + focus-verified insertion).
+# Without these the app falls back to a status window and clipboard-only
+# delivery, so they are not hard requirements.
+pystray>=0.19
+Pillow>=10.0
+pywin32>=306; sys_platform == 'win32'
+
 # Testing (development only; not needed to run the app)
 pytest>=7.0
+
+# Packaging (development only)
+# pyinstaller>=6.0

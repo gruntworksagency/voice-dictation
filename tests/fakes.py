@@ -51,8 +51,10 @@ class FakeTranscriber:
         self._active = 0
         self._lock = threading.Lock()
         self.gate: threading.Event | None = None
+        self.last_prompt: str | None = None
 
-    def transcribe(self, pcm: bytes) -> str:
+    def transcribe(self, pcm: bytes, prompt: str | None = None) -> str:
+        self.last_prompt = prompt
         with self._lock:
             self.calls += 1
             self._active += 1
@@ -72,6 +74,10 @@ class FakeOutput:
     def __init__(self, error: Exception | None = None):
         self.error = error
         self.delivered: list[str] = []
+        self.prepared = 0
+
+    def prepare(self) -> None:
+        self.prepared += 1
 
     def deliver(self, text: str) -> None:
         if self.error is not None:

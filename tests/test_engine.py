@@ -276,3 +276,110 @@ def test_stream_ending_on_its_own_finishes_the_turn(harness):
     delivered = h.wait_for_type(Delivered)
     assert delivered.text == "hello world"
     assert audio.stopped == 1
+
+
+# -- Slice 2 + 4 integration through the engine -----------------------------
+
+
+def test_insertion_target_is_captured_before_recording_starts(harness):
+    """prepare() must run while the user's app still has focus."""
+    h = harness()
+    h.engine.toggle()
+    h.wait_for_state(SessionState.RECORDING)
+    assert h.output.prepared == 1
+
+    h.engine.toggle()
+    h.wait_for_type(Delivered)
+    assert h.output.prepared == 1, "prepare must fire once per session"
+
+
+def test_vocabulary_is_applied_to_the_transcript(harness):
+    from voicedictation.vocabulary import Entry, EntryKind, Vocabulary
+
+    vocab = Vocabulary([Entry(EntryKind.REPLACEMENT, "hello world", "Hello, World!")])
+    h = Harness()
+    h.engine = SessionEngine(h.audio, h.transcriber, h.output, vocab)
+    h.engine.start()
+    h.engine.toggle()
+    h.wait_for_state(SessionState.RECORDING)
+    h.engine.toggle()
+
+    delivered = h.wait_for_type(Delivered)
+    assert delivered.text == "Hello, World!"
+    h.engine.shutdown()
+
+
+def test_the_raw_transcript_is_kept_for_reversal(harness):
+    from voicedictation.events import Transcript
+    from voicedictation.vocabulary import Entry, EntryKind, Vocabulary
+
+    vocab = Vocabulary([Entry(EntryKind.REPLACEMENT, "hello world", "Hi")])
+    h = Harness()
+    h.engine = SessionEngine(h.audio, h.transcriber, h.output, vocab)
+    h.engine.start()
+    h.engine.toggle()
+    h.wait_for_state(SessionState.RECORDING)
+    h.engine.toggle()
+
+    transcript = h.wait_for_type(Transcript)
+    assert transcript.text == "Hi"
+    assert transcript.raw == "hello world", "the user must be able to revert"
+    assert transcript.applied[0].replacement == "Hi"
+    h.engine.shutdown()
+
+
+def test_dictionary_terms_are_offered_to_the_model(harness):
+    from voicedictation.vocabulary import Entry, EntryKind, Vocabulary
+
+    vocab = Vocabulary([Entry(EntryKind.TERM, "Kubernetes")])
+    h = Harness()
+    h.engine = SessionEngine(h.audio, h.transcriber, h.output, vocab)
+    h.engine.start()
+    h.engine.toggle()
+    h.wait_for_state(SessionState.RECORDING)
+    h.engine.toggle()
+    h.wait_for_type(Delivered)
+
+    assert h.transcriber.last_prompt == "Kubernetes"
+    h.engine.shutdown()
+
+
+def test_a_broken_vocabulary_never_costs_the_user_their_words(harness):
+    class ExplodingProcessor:
+        def prompt(self):
+            return None
+
+        def process(self, text):
+            raise RuntimeError("bad rule")
+
+    h = Harness()
+    h.engine = SessionEngine(h.audio, h.transcriber, h.output, ExplodingProcessor())
+    h.engine.start()
+    h.engine.toggle()
+    h.wait_for_state(SessionState.RECORDING)
+    h.engine.toggle()
+
+    delivered = h.wait_for_type(Delivered)
+    assert delivered.text == "hello world", "raw text must survive a bad rule"
+    h.engine.shutdown()
+
+
+def test_level_events_are_emitted_while_recording(harness):
+    from voicedictation.events import Level
+
+    h = harness()
+    h.engine.toggle()
+    h.wait_for_type(Level)
+    h.engine.cancel()
+
+
+def test_a_failing_prepare_does_not_break_the_session(harness):
+    class BadPrepare(FakeOutput):
+        def prepare(self):
+            raise RuntimeError("no window manager")
+
+    h = harness(output=BadPrepare())
+    h.engine.toggle()
+    h.wait_for_state(SessionState.RECORDING)
+    h.engine.toggle()
+    h.wait_for_type(Delivered)

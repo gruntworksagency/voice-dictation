@@ -19,18 +19,25 @@ from .events import (
     Command,
     Delivered,
     Failed,
+    Level,
     Rejected,
     StateChanged,
     Transcript,
 )
+from .presentation import rms_of
 from .ports import AudioCapture, TextOutput, Transcriber
 from .session import InvalidTransition, SessionMachine, SessionState, Trigger
+from .vocabulary import NullTextProcessor
 
 log = logging.getLogger(__name__)
 
 #: How long a recording turn waits on an empty command queue before reading the
 #: next audio chunk. Small enough that stop/cancel feels immediate.
 _POLL_INTERVAL = 0.01
+
+#: Level events drive the overlay meter. One per N chunks (~4/sec at 16 kHz)
+#: is enough to look live without flooding the event queue.
+_LEVEL_EVERY_N_CHUNKS = 4
 
 
 class SessionEngine:
@@ -39,12 +46,16 @@ class SessionEngine:
         audio: AudioCapture,
         transcriber: Transcriber,
         output: TextOutput,
+        processor=None,
         *,
         shutdown_timeout: float = 5.0,
     ) -> None:
         self._audio = audio
         self._transcriber = transcriber
         self._output = output
+        # Slice 4: dictionary/snippet processing. Held by reference, so edits
+        # made in the UI apply to the next dictation without a restart.
+        self._processor = processor if processor is not None else NullTextProcessor()
         self._shutdown_timeout = shutdown_timeout
 
         self._commands: queue.Queue[Command] = queue.Queue()
@@ -164,6 +175,14 @@ class SessionEngine:
         """Capture audio until stopped or cancelled. Returns None if the session
         ended without usable audio."""
         cancelled = False
+        chunks = 0
+        # Capture the insertion target now, while the user's application still
+        # has focus -- before any overlay or window of ours can steal it.
+        try:
+            self._output.prepare()
+        except Exception as exc:
+            log.warning("output.prepare failed: %s", exc)
+
         try:
             self._audio.start()
         except Exception as exc:  # device failure
@@ -176,8 +195,12 @@ class SessionEngine:
                 # Capture first, then check for input. Polling first would let a
                 # fast stop discard the leading audio of a short utterance.
                 # read_chunk() blocks briefly, which is what paces this loop.
-                if self._audio.read_chunk() is None:  # stream ended on its own
+                chunk = self._audio.read_chunk()
+                if chunk is None:  # stream ended on its own
                     break
+                chunks += 1
+                if chunks % _LEVEL_EVERY_N_CHUNKS == 0:
+                    self._emit(Level(rms_of(chunk), self._machine.session_id))
                 command = self._poll_command()
                 if command in (Command.STOP, Command.TOGGLE):
                     break
@@ -221,15 +244,35 @@ class SessionEngine:
             self._apply(Trigger.CANCEL)
             return None
         try:
-            text = self._transcriber.transcribe(pcm).strip()
+            # The personal dictionary biases the model before it runs; exact
+            # replacements are then applied to its output (documented precedence).
+            text = self._transcriber.transcribe(
+                pcm, prompt=self._processor.prompt()
+            ).strip()
         except Exception as exc:
             self._fail(f"transcription failed: {exc}")
             return None
         if not text:
             self._fail("no speech detected")
             return None
+
+        try:
+            processed = self._processor.process(text)
+        except Exception as exc:
+            # A bad rule must never cost the user their words: keep the raw text.
+            log.warning("vocabulary processing failed: %s", exc)
+            processed = NullTextProcessor().process(text)
+
+        text = processed.text
         self._last_transcript = text
-        self._emit(Transcript(text, self._machine.session_id))
+        self._emit(
+            Transcript(
+                text,
+                self._machine.session_id,
+                raw=processed.original,
+                applied=processed.applied,
+            )
+        )
         if self._consume_cancel():
             self._apply(Trigger.CANCEL)
             return None

@@ -36,6 +36,20 @@ class Transcript:
 
     text: str
     session_id: int
+    #: The model's output before dictionary/snippet processing. Kept so the user
+    #: can see what changed and revert to the raw transcript (Slice 4).
+    raw: str | None = None
+    #: Transformations that fired, in application order.
+    applied: tuple = ()
+
+
+@dataclass(frozen=True)
+class Level:
+    """Input level while recording, for the overlay's meter. Emitted
+    periodically rather than per chunk to keep the event queue light."""
+
+    rms: float
+    session_id: int
 
 
 @dataclass(frozen=True)
