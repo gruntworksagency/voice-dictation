@@ -227,6 +227,14 @@ def test_copy_last_without_a_transcript_is_harmless():
     assert delivery.copy_last() is None
 
 
+def test_copy_text_copies_an_explicit_history_item_in_full():
+    delivery, _, clipboard, _ = build()
+    text = "older transcript\nwith its full second line"
+
+    assert delivery.copy_text(text) == text
+    assert clipboard.value == text
+
+
 def test_reinsert_targets_the_current_window_by_consent():
     focus = FakeFocus("editor")
     delivery, _, _, injector = build(focus=focus)

@@ -59,6 +59,7 @@ class TrayIcon:
             menu=pystray.Menu(
                 pystray.MenuItem("Start / stop dictation", actions["toggle"], default=True),
                 pystray.MenuItem("Cancel", actions["cancel"]),
+                pystray.MenuItem("Show recorder", actions["show_overlay"]),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Copy last transcript", actions["copy_last"]),
                 pystray.MenuItem("Reinsert last transcript", actions["reinsert_last"]),

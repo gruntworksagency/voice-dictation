@@ -26,6 +26,8 @@ on your machine.
   multiline text survive), and refuses to type if you switched applications
   mid-dictation.
 - **Recovery**: copy last transcript, reinsert last transcript, and undo.
+- **Recent transcript drawer**: keeps up to five transcripts in memory for
+  one-click copying; previews are single-line and the complete text is copied.
 - **Personal dictionary and snippets**: names, acronyms, phonetic aliases,
   `heard -> desired` replacements, and voice-triggered snippets that keep their
   exact formatting.
@@ -137,8 +139,9 @@ Everything is stored locally, in `%APPDATA%\VoiceDictation\`:
 
 - Audio is held in memory for the duration of one dictation and is never written
   to disk.
-- Only the current/last transcript is retained, in memory, so reinsert and undo
-  can work. Turn that off in Settings. There is no transcript history file.
+- Up to five recent transcripts are retained in memory for the overlay's copy
+  drawer. They disappear when the app exits and are never written to a history
+  file. Turn transcript retention off in Settings to disable recovery storage.
 - The text of the window you dictate into is never read. Only its window handle
   and title are used, to check that focus has not moved.
 - No usage data is collected or sent.

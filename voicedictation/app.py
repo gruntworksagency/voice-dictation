@@ -129,8 +129,14 @@ class Application:
             # the keys are held, which is why it needs press/release hooks.
             combo = push.canonical.replace("win", "windows")
             try:
-                keyboard.on_press_key(push.key, lambda _e: self._push_to_talk(True))
-                keyboard.on_release_key(push.key, lambda _e: self._push_to_talk(False))
+                keyboard.add_hotkey(
+                    combo, lambda: self._push_to_talk(True)
+                )
+                keyboard.add_hotkey(
+                    combo,
+                    lambda: self._push_to_talk(False),
+                    trigger_on_release=True,
+                )
             except Exception as exc:
                 log.error("could not register push-to-talk %s: %s", combo, exc)
 
@@ -148,6 +154,7 @@ class Application:
             "copy_last": lambda *_: self._call(self.copy_last),
             "reinsert_last": lambda *_: self._call(self.reinsert_last),
             "undo_last": lambda *_: self._call(self.delivery.undo_last),
+            "show_overlay": lambda *_: self._call(self.show_overlay),
             "open_vocabulary": lambda *_: self._call(self.open_vocabulary),
             "open_settings": lambda *_: self._call(self.open_settings),
             "quit": lambda *_: self._call(self.quit),
@@ -170,9 +177,12 @@ class Application:
             from .overlay import Overlay
 
             self.overlay = Overlay(
-                self.root, self.settings, on_move=self._remember_position
+                self.root,
+                self.settings,
+                on_move=self._remember_position,
+                on_copy_history=self.copy_history,
             )
-            self.overlay.hide()
+            self.overlay.set_state(SessionState.IDLE)
         else:
             from .ui import StatusWindow
 
@@ -188,11 +198,23 @@ class Application:
         if self.delivery.copy_last() is None:
             self._notify("There is no transcript to copy yet.")
 
+    def copy_history(self, text: str) -> None:
+        try:
+            self.delivery.copy_text(text)
+        except Exception as exc:
+            self._notify(f"Could not copy transcript: {exc}")
+
     def reinsert_last(self) -> None:
         try:
             self.delivery.reinsert_last()
         except Exception as exc:
             self._notify(str(exc))
+
+    def show_overlay(self) -> None:
+        if self.overlay is None:
+            return
+        restore = getattr(self.overlay, "restore", self.overlay.show)
+        restore()
 
     def open_vocabulary(self) -> None:
         from .manager import VocabularyWindow
@@ -275,6 +297,10 @@ class Application:
         elif isinstance(event, Transcript):
             if not self.settings.keep_last_transcript:
                 self.delivery.last = None
+            else:
+                adder = getattr(self.overlay, "add_transcript", None)
+                if adder is not None:
+                    adder(event.text)
             setter = getattr(self.overlay, "set_transcript", None)
             if setter is not None:
                 setter(event.text)
@@ -290,8 +316,6 @@ class Application:
     def _set_state(self, state: SessionState) -> None:
         if self.overlay is not None:
             self.overlay.set_state(state)
-            if state in (SessionState.COMPLETE, SessionState.CANCELLED, SessionState.IDLE):
-                self.root.after(2000, self.overlay.maybe_hide)
         if self.tray is not None:
             self.tray.set_state(state)
 

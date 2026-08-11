@@ -131,11 +131,17 @@ class WindowsInjector:
     #: keystroke is processed, or the target pastes stale contents.
     paste_settle_seconds = 0.05
 
+    #: ``keyboard.send`` only queues the keystrokes; the foreground application
+    #: may process Ctrl+V after it returns. Keep the transcript on the clipboard
+    #: briefly so TextDelivery cannot restore the previous value too early.
+    paste_restore_settle_seconds = 0.15
+
     def paste(self) -> None:
         import keyboard
 
         time.sleep(self.paste_settle_seconds)
         keyboard.send("ctrl+v")
+        time.sleep(self.paste_restore_settle_seconds)
 
     def type_text(self, text: str) -> None:
         import keyboard

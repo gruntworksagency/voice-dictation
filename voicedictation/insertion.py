@@ -19,6 +19,7 @@ Guarantees:
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -95,6 +96,9 @@ class TextDelivery:
         self._target: object | None = None
         self.last: TranscriptRecord | None = None
         self.last_result: InsertionResult | None = None
+        # UI clipboard actions (including history copy) can race the worker's
+        # paste-and-restore sequence. Keep each clipboard transaction atomic.
+        self._clipboard_lock = threading.RLock()
 
     # -- TextOutput port -------------------------------------------------------
 
@@ -107,20 +111,28 @@ class TextDelivery:
             self._target = None
 
     def deliver(self, text: str) -> None:
-        self.last = TranscriptRecord(text=text)
-        result = self._insert(text)
-        self.last.inserted = True
-        self.last.method = result.method
-        self.last_result = result
+        with self._clipboard_lock:
+            self.last = TranscriptRecord(text=text)
+            result = self._insert(text)
+            self.last.inserted = True
+            self.last.method = result.method
+            self.last_result = result
 
     # -- explicit user actions (Slice 2 recovery paths) ------------------------
 
     def copy_last(self) -> str | None:
         """Put the last transcript back on the clipboard."""
-        if self.last is None:
-            return None
-        self._clipboard.set(self.last.text)
-        return self.last.text
+        with self._clipboard_lock:
+            if self.last is None:
+                return None
+            self._clipboard.set(self.last.text)
+            return self.last.text
+
+    def copy_text(self, text: str) -> str:
+        """Copy an explicit transcript without racing insertion restoration."""
+        with self._clipboard_lock:
+            self._clipboard.set(text)
+        return text
 
     def reinsert_last(self) -> InsertionResult:
         """Deliver the last transcript into whatever has focus *now*.
@@ -128,14 +140,15 @@ class TextDelivery:
         The user has explicitly asked for this, so the recorded target is
         refreshed rather than enforced -- an explicit request is consent.
         """
-        if self.last is None:
-            raise InsertionFailed("there is no transcript to reinsert")
-        self._target = self._safe_current()
-        result = self._insert(self.last.text)
-        self.last.inserted = True
-        self.last.method = result.method
-        self.last_result = result
-        return result
+        with self._clipboard_lock:
+            if self.last is None:
+                raise InsertionFailed("there is no transcript to reinsert")
+            self._target = self._safe_current()
+            result = self._insert(self.last.text)
+            self.last.inserted = True
+            self.last.method = result.method
+            self.last_result = result
+            return result
 
     def undo_last(self) -> bool:
         """Best-effort immediate undo of the last insertion.
